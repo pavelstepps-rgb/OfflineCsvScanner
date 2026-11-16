@@ -1,37 +1,34 @@
-# Offline CSV Scanner
+# Offline CSV Scanner 2.0
 
-Kotlin Android Studio project: Android 12+, CameraX, bundled Google ML Kit Latin OCR, Material 3 Compose UI.
+Android Studio project (Kotlin, Android 12+, CameraX, Google ML Kit bundled Latin OCR, Jetpack Compose Material 3). The app works offline after the initial Gradle dependency download.
 
-## Build
-1. Unzip and open this folder in Android Studio Ladybug or newer.
-2. Use JDK 17 and allow Gradle sync (AGP 8.7.3; Gradle 8.9).
+## Main functions
+- Import and export CSV using the original delimiter (comma, semicolon or tab).
+- Automatically detects a code column (`kod`, `kód`, `code`), quantity column (`Počet kusů`, `Pocet kusu`, `Množství`, `Mnozstvi`, `Qty`), loaded quantity (`Načteno`, `Nacteno`) and `Stav`.
+- If the quantity column is missing, it is added with default value `1`. If `Načteno` is missing, it is added with default value `0`. The `Stav` column is added if needed.
+- Every successful scan or manual lookup increases `Načteno` by one, up to the required `Počet kusů`. `Stav` becomes `OK` only when the required quantity has been reached. Further scans of a completed code do not increase the count.
+- The top counters show total required pieces, loaded pieces and remaining pieces.
+- Live camera preview does not run OCR continuously. The user presses **SPUSTIT SKENOVÁNÍ** to capture one still image, checks or edits the recognized text, and presses **HLEDAT** to count one piece.
+- Three OCR modes: **Barevně** (original image), **Černobíle** (grayscale with mild contrast enhancement), and **Automaticky** (color first, grayscale retry if no valid part-code pattern is found). Default: **Automaticky**.
+- Supports markings such as `473-5845 P20` and `442-1245 P115`.
+
+## CSV example
+```csv
+Kód;Popis;Počet kusů;Načteno;Stav
+473-5845 P20;Součást A;5;0;
+442-1245 P115;Součást B;2;0;
+```
+
+The app preserves existing `OK` rows on import. For legacy CSV files without `Načteno`, an existing `OK` status is migrated as fully loaded.
+
+## Build in Android Studio
+1. Open the `OfflineCsvScanner` folder in Android Studio Ladybug or newer.
+2. Use JDK 17 and allow Gradle sync (Android Gradle Plugin 8.7.3, Kotlin 2.0.21).
 3. Run on an Android 12+ device and grant camera permission.
 
-## CSV
-- First line is the header. Comma, semicolon and tab delimiters are detected.
-- The code column is auto-detected from a header containing `kod`, `kód` or `code`; otherwise the first column is selected. You can change it in the app.
-- A `Stav` column is detected (case-insensitive) or added automatically.
-- Example code formats: `473-5845 P20`, `442-1245 P115`.
-- A successful exact normalized match writes `OK` to `Stav`. An unmatched OCR result opens a manual correction dialog.
-- Export writes the modified CSV with its original delimiter.
+## Build APK with GitHub Actions
+1. Upload the contents of this project folder to the `main` branch of a GitHub repository.
+2. Open **Actions** and run **Build Android APK** (it also starts after a push).
+3. Download the `OfflineCsvScanner-debug-apk` artifact from the completed workflow and install `app-debug.apk` on the phone.
 
-## Offline
-The ML Kit Text Recognition dependency uses the bundled Latin model, so OCR runs without network access. Internet is needed only for the initial Gradle dependency download.
-
-
-## Build APK automatically with GitHub Actions
-1. Create a GitHub repository and upload the contents of this project folder to its `main` branch.
-2. Open the repository's **Actions** tab. The workflow **Build Android APK** starts automatically after a push. You can also start it with **Run workflow**.
-3. Open the completed workflow run, find **Artifacts**, and download `OfflineCsvScanner-debug-apk`.
-4. Unzip the artifact and install `app-debug.apk` on your Android phone. You may need to allow installation from your browser or file manager.
-
-The workflow builds a debug APK. It is suitable for testing and direct installation; it is not a Play Store release-signed APK.
-
-
-## Režim skenování – jeden snímek na požádání
-- Kamera zobrazuje živý náhled, ale OCR neběží průběžně.
-- Tlačítko **SPUSTIT SKENOVÁNÍ** pořídí jeden snímek v maximální kvalitě a předá jej offline OCR v ML Kit.
-- Rozpoznaný text se zobrazí v editovatelném poli.
-- Tlačítko **HLEDAT** teprve potom vyhledá kód v CSV a při shodě nastaví `Stav` na `OK`.
-- Pokud OCR kód nepřečte přesně, lze text opravit ručně; při nenalezení se otevře dialog pro opravu.
-- Rozpoznávání normalizuje běžný zápis `473-5845 P20` a toleruje vynechanou pomlčku nebo mezery.
+The GitHub workflow creates a debug APK for testing and direct installation; it is not a Play Store release-signed APK.

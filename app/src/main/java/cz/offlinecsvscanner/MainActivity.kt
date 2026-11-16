@@ -3,6 +3,8 @@ package cz.offlinecsvscanner
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,11 +50,17 @@ private fun ScannerApp() {
     var csv by remember { mutableStateOf<CsvData?>(null) }
     var codeColumn by remember { mutableIntStateOf(0) }
     var statusColumn by remember { mutableIntStateOf(-1) }
+    var quantityColumn by remember { mutableIntStateOf(-1) }
+    var loadedColumn by remember { mutableIntStateOf(-1) }
+    var ocrMode by remember { mutableStateOf(OcrMode.AUTO) }
     var detected by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Importujte CSV soubor a poté skenujte kódy.") }
     var manual by remember { mutableStateOf(false) }
     var manualCode by remember { mutableStateOf("") }
     var camera by remember { mutableStateOf(false) }
+    // Mutable CSV row contents do not trigger Compose recomposition by themselves.
+    // This state is incremented whenever a row status changes so the counters refresh.
+    var statsVersion by remember { mutableIntStateOf(0) }
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
@@ -61,13 +69,36 @@ private fun ScannerApp() {
             require(data.headers.isNotEmpty()) { "CSV neobsahuje hlavičku." }
             csv = data
             codeColumn = data.headers.indexOfFirst { it.contains("kod", true) || it.contains("kód", true) || it.contains("code", true) }.let { if (it < 0) 0 else it }
+            quantityColumn = data.headers.indexOfFirst { h -> h.equals("Počet kusů", true) || h.equals("Pocet kusu", true) || h.equals("Množství", true) || h.equals("Mnozstvi", true) || h.equals("Qty", true) }
+            if (quantityColumn < 0) {
+                data.headers.add("Počet kusů")
+                data.rows.forEach { it.add("1") }
+                quantityColumn = data.headers.lastIndex
+            }
+            loadedColumn = data.headers.indexOfFirst { h -> h.equals("Načteno", true) || h.equals("Nacteno", true) || h.equals("Naskenováno", true) }
+            if (loadedColumn < 0) {
+                data.headers.add("Načteno")
+                data.rows.forEach { it.add("0") }
+                loadedColumn = data.headers.lastIndex
+            }
             statusColumn = data.headers.indexOfFirst { it.equals("Stav", true) }
             if (statusColumn < 0) {
                 data.headers.add("Stav")
                 data.rows.forEach { it.add("") }
                 statusColumn = data.headers.lastIndex
-            } else data.rows.forEach { while (it.size < data.headers.size) it.add("") }
-            message = "Načteno ${data.rows.size} řádků."
+            }
+            data.rows.forEach { row ->
+                while (row.size < data.headers.size) row.add("")
+                val required = row.getOrNull(quantityColumn).orEmpty().toIntOrNull()?.coerceAtLeast(1) ?: 1
+                row[quantityColumn] = required.toString()
+                val alreadyOk = row.getOrNull(statusColumn).orEmpty().equals("OK", true)
+                val loadedRaw = row.getOrNull(loadedColumn).orEmpty()
+                val loaded = if (alreadyOk && (loadedRaw.isBlank() || loadedRaw == "0")) required else loadedRaw.toIntOrNull()?.coerceIn(0, required) ?: 0
+                row[loadedColumn] = loaded.toString()
+                row[statusColumn] = if (loaded >= required) "OK" else ""
+            }
+            statsVersion++
+            message = "Načteno ${data.rows.size} řádků. Počty kusů byly připraveny."
         } catch (e: Exception) { message = "Chyba importu: ${e.message}" }
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -85,19 +116,37 @@ private fun ScannerApp() {
         detected = raw
         val data = csv ?: return
         val key = normalize(raw)
-        val index = data.rows.indexOfFirst { normalize(it.getOrNull(codeColumn).orEmpty()) == key && key.isNotBlank() }
+        val index = data.rows.indexOfFirst { row ->
+            normalize(row.getOrNull(codeColumn).orEmpty()) == key && key.isNotBlank() &&
+                (row.getOrNull(loadedColumn).orEmpty().toIntOrNull() ?: 0) < (row.getOrNull(quantityColumn).orEmpty().toIntOrNull() ?: 1)
+        }
         if (index >= 0) {
-            data.rows[index][statusColumn] = "OK"
-            message = "Nalezeno: ${data.rows[index][codeColumn]} — Stav = OK."
+            val row = data.rows[index]
+            val required = row.getOrNull(quantityColumn).orEmpty().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val loaded = (row.getOrNull(loadedColumn).orEmpty().toIntOrNull() ?: 0).coerceAtMost(required - 1) + 1
+            row[loadedColumn] = loaded.toString()
+            row[statusColumn] = if (loaded >= required) "OK" else ""
+            statsVersion++
+            message = if (loaded >= required) "Nalezeno: ${row[codeColumn]} — načteno $loaded/$required kusů, Stav = OK." else "Nalezeno: ${row[codeColumn]} — načteno $loaded/$required kusů, zbývá ${required-loaded}."
         } else {
+            val completeIndex = data.rows.indexOfFirst { normalize(it.getOrNull(codeColumn).orEmpty()) == key && key.isNotBlank() }
+            if (completeIndex >= 0) {
+                val row = data.rows[completeIndex]
+                message = "Kód ${row[codeColumn]} už má požadované množství (${row[loadedColumn]}/${row[quantityColumn]}). Další kus se nezapočítal."
+            } else {
             message = "Kód '$raw' nebyl nalezen. Můžete jej ručně opravit."
             manualCode = raw
             manual = true
+            }
         }
     }
 
-    val total = csv?.rows?.size ?: 0
-    val found = csv?.rows?.count { it.getOrNull(statusColumn) == "OK" } ?: 0
+    // Read the revision state so Compose recalculates the counters after in-place CSV edits.
+    val total = run { statsVersion; csv?.rows?.sumOf { it.getOrNull(quantityColumn).orEmpty().toIntOrNull()?.coerceAtLeast(1) ?: 1 } ?: 0 }
+    val found = run { statsVersion; csv?.rows?.sumOf { row ->
+        val required = row.getOrNull(quantityColumn).orEmpty().toIntOrNull()?.coerceAtLeast(1) ?: 1
+        (row.getOrNull(loadedColumn).orEmpty().toIntOrNull() ?: if (row.getOrNull(statusColumn).orEmpty() == "OK") required else 0).coerceIn(0, required)
+    } ?: 0 }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Offline CSV Scanner") }) }) { inset ->
         Column(Modifier.padding(inset).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,7 +156,7 @@ private fun ScannerApp() {
             }
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Metric("Total", total); Metric("Found", found); Metric("Remaining", total - found)
+                    Metric("Požadováno", total); Metric("Načteno", found); Metric("Zbývá", total - found)
                 }
             }
             if (csv != null) {
@@ -124,7 +173,7 @@ private fun ScannerApp() {
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                 else permission.launch(Manifest.permission.CAMERA)
             }, enabled = csv != null, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.CameraAlt, null); Text(" Spustit skener") }
-            if (camera) CameraScanner(onSearch = { match(it) }, onClose = { camera = false })
+            if (camera) CameraScanner(mode = ocrMode, onModeChange = { ocrMode = it }, onSearch = { match(it) }, onClose = { camera = false })
             OutlinedButton(onClick = { manualCode = detected; manual = true }, enabled = csv != null, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Edit, null); Text(" Ruční zadání / oprava") }
             if (detected.isNotBlank()) Text("Poslední OCR: $detected")
             Text(message)
@@ -154,7 +203,7 @@ private fun Metric(label: String, value: Int) {
 }
 
 @Composable
-private fun CameraScanner(onSearch: (String) -> Unit, onClose: () -> Unit) {
+private fun CameraScanner(mode: OcrMode, onModeChange: (OcrMode) -> Unit, onSearch: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -189,20 +238,45 @@ private fun CameraScanner(onSearch: (String) -> Unit, onClose: () -> Unit) {
                     scanMessage = "Nepodařilo se načíst snímek. Zkuste skenování znovu."
                     return
                 }
-                val input = InputImage.fromMediaImage(mediaImage, image.imageInfo.rotationDegrees)
-                recognizer.process(input)
-                    .addOnSuccessListener { result ->
-                        val code = extractCode(result.text)
-                        recognizedText = if (code.isNotBlank()) code else result.text.trim().replace(Regex("\\s+"), " ")
-                        scanMessage = if (code.isNotBlank()) "Text rozpoznán. Zkontrolujte jej a stiskněte HLEDAT." else "Kód se nepodařilo jednoznačně rozpoznat. Upravte text ručně a stiskněte HLEDAT."
+                val rotation = image.imageInfo.rotationDegrees
+                val grayBitmap = try {
+                    if (mode != OcrMode.COLOR) image.toGrayscaleBitmap(rotation) else null
+                } catch (e: Exception) {
+                    image.close()
+                    processing = false
+                    scanMessage = "Nepodařilo se připravit černobílý snímek: ${e.localizedMessage ?: "chyba převodu"}"
+                    return
+                }
+                fun finish(text: String, error: Exception? = null) {
+                    if (error != null) scanMessage = "Chyba OCR: ${error.localizedMessage ?: "neznámá chyba"}"
+                    else {
+                        val code = extractCode(text)
+                        recognizedText = if (code.isNotBlank()) code else text.trim().replace(Regex("\\s+"), " ")
+                        scanMessage = if (code.isNotBlank()) "Kód rozpoznán. Zkontrolujte jej a stiskněte HLEDAT." else "Kód nebyl jednoznačně rozpoznán. Upravte text ručně a stiskněte HLEDAT."
                     }
-                    .addOnFailureListener { error ->
-                        scanMessage = "Chyba OCR: ${error.localizedMessage ?: "neznámá chyba"}"
+                    grayBitmap?.recycle()
+                    image.close()
+                    processing = false
+                }
+                fun runGrayFallback() {
+                    val bitmap = grayBitmap
+                    if (bitmap == null) { finish(""); return }
+                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                        .addOnSuccessListener { finish(it.text) }
+                        .addOnFailureListener { finish("", it) }
+                }
+                when (mode) {
+                    OcrMode.GRAY -> runGrayFallback()
+                    OcrMode.COLOR, OcrMode.AUTO -> {
+                        val input = InputImage.fromMediaImage(mediaImage, rotation)
+                        recognizer.process(input)
+                            .addOnSuccessListener { result ->
+                                if (extractCode(result.text).isNotBlank() || mode == OcrMode.COLOR) finish(result.text)
+                                else runGrayFallback()
+                            }
+                            .addOnFailureListener { error -> if (mode == OcrMode.AUTO) runGrayFallback() else finish("", error) }
                     }
-                    .addOnCompleteListener {
-                        image.close()
-                        processing = false
-                    }
+                }
             }
 
             override fun onError(exception: ImageCaptureException) {
@@ -237,6 +311,17 @@ private fun CameraScanner(onSearch: (String) -> Unit, onClose: () -> Unit) {
                 view
             }, modifier = Modifier.fillMaxWidth().height(300.dp))
 
+            Text("Režim rozpoznávání", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                OcrMode.entries.forEachIndexed { index, item ->
+                    SegmentedButton(selected = mode == item, onClick = { onModeChange(item) }, shape = SegmentedButtonDefaults.itemShape(index, OcrMode.entries.size)) { Text(item.label) }
+                }
+            }
+            Text(when (mode) {
+                OcrMode.COLOR -> "OCR z původního barevného snímku."
+                OcrMode.GRAY -> "OCR z černobílé verze se zvýrazněným kontrastem."
+                OcrMode.AUTO -> "Nejprve barevný snímek; při nenalezení kódu se zkusí černobílá verze."
+            }, style = MaterialTheme.typography.bodySmall)
             Text("Kamera běží. OCR je vypnuté, dokud nestisknete tlačítko.", style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { captureAndRead() },
@@ -263,6 +348,30 @@ private fun CameraScanner(onSearch: (String) -> Unit, onClose: () -> Unit) {
             TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) { Text("Zavřít kameru") }
         }
     }
+}
+
+private enum class OcrMode(val label: String) { COLOR("Barevně"), GRAY("Černobíle"), AUTO("Automaticky") }
+
+/** Creates a stride-aware grayscale bitmap from CameraX Y plane and rotates it to upright orientation. */
+private fun ImageProxy.toGrayscaleBitmap(rotationDegrees: Int): Bitmap {
+    val plane = planes[0]
+    val buffer = plane.buffer.duplicate()
+    val pixels = IntArray(width * height)
+    val base = buffer.position()
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val index = base + y * plane.rowStride + x * plane.pixelStride
+            val luminance = buffer.get(index).toInt() and 0xFF
+            // Mild contrast stretch around mid-gray; preserve fine stamped/etched details.
+            val enhanced = (((luminance - 128) * 1.22f) + 128f).toInt().coerceIn(0, 255)
+            pixels[y * width + x] = (0xFF shl 24) or (enhanced shl 16) or (enhanced shl 8) or enhanced
+        }
+    }
+    val source = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    source.setPixels(pixels, 0, width, 0, 0, width, height)
+    if (rotationDegrees % 360 == 0) return source
+    val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
+    return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also { if (it !== source) source.recycle() }
 }
 
 private fun extractCode(text: String): String {
