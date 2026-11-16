@@ -32,3 +32,9 @@ The app preserves existing `OK` rows on import. For legacy CSV files without `Na
 3. Download the `OfflineCsvScanner-debug-apk` artifact from the completed workflow and install `app-debug.apk` on the phone.
 
 The GitHub workflow creates a debug APK for testing and direct installation; it is not a Play Store release-signed APK.
+
+## Vylepšené rozpoznávání kódů
+
+OCR používá Google ML Kit Text Recognition (Latin) přímo v zařízení. Po rozpoznání textu aplikace nejprve kontroluje jednotlivé řádky a následně celý text na vzor `123-4567 P20`. V číselných částech kódu opravuje běžné záměny OCR znaků (`O/Q/D` → `0`, `I/L/|/!` → `1`, `Z` → `2`, `S` → `5`, `G` → `6`, `B` → `8`). Opravy se aplikují pouze uvnitř očekávaných číselných pozic, nikoli na celý rozpoznaný text. Výsledek zůstává před vyhledáním editovatelný.
+
+Poznámka: rozpoznávání je nutné ověřit na konkrétním telefonu a skutečných štítcích/dílech; odlesky, rozmazání a velmi malé značení mohou stále vyžadovat ruční opravu.

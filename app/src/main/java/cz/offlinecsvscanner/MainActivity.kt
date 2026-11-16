@@ -374,12 +374,35 @@ private fun ImageProxy.toGrayscaleBitmap(rotationDegrees: Int): Bitmap {
     return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also { if (it !== source) source.recycle() }
 }
 
+/**
+ * Extracts the part-number pattern from ML Kit output. It checks individual lines first,
+ * then the full text, and corrects common OCR confusions only inside numeric positions.
+ * Examples: O->0, I/l/|->1, S->5, B->8. This is deliberately pattern-based so
+ * letters in the part prefix/suffix are not globally rewritten.
+ */
 private fun extractCode(text: String): String {
-    // Supports the usual marking 473-5845 P20 and OCR variants with missing spaces/dash.
-    val compact = text.replace('\n', ' ').replace('–', '-').replace('—', '-')
-    val regex = Regex("(?<!\\d)(\\d{3})\\s*-?\\s*(\\d{4})\\s*P\\s*(\\d+)(?!\\d)", RegexOption.IGNORE_CASE)
-    val match = regex.find(compact) ?: return ""
-    return "${match.groupValues[1]}-${match.groupValues[2]} P${match.groupValues[3]}"
+    if (text.isBlank()) return ""
+    val numericChars = "0-9OQDIL|!ZSGB"
+    val regex = Regex(
+        "(?<![A-Z0-9])([$numericChars]{3})\\s*[-–—]?\\s*([$numericChars]{4})\\s*P\\s*([$numericChars]{1,3})(?![A-Z0-9])",
+        RegexOption.IGNORE_CASE
+    )
+    val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    val candidates = lines + listOf(text.replace('\n', ' '))
+    for (candidate in candidates) {
+        val match = regex.find(candidate) ?: continue
+        fun digits(value: String): String = value.uppercase()
+            .replace('O', '0').replace('Q', '0').replace('D', '0')
+            .replace('I', '1').replace('L', '1').replace('|', '1').replace('!', '1')
+            .replace('Z', '2').replace('S', '5').replace('G', '6').replace('B', '8')
+        val first = digits(match.groupValues[1])
+        val second = digits(match.groupValues[2])
+        val suffix = digits(match.groupValues[3])
+        if (first.length == 3 && second.length == 4 && suffix.isNotEmpty()) {
+            return "$first-$second P$suffix"
+        }
+    }
+    return ""
 }
 private fun normalize(value: String) = value.uppercase().replace(Regex("\\s+"), "").replace("–", "-").replace("—", "-")
 
