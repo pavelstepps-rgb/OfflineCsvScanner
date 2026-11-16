@@ -38,3 +38,8 @@ The GitHub workflow creates a debug APK for testing and direct installation; it 
 OCR používá Google ML Kit Text Recognition (Latin) přímo v zařízení. Po rozpoznání textu aplikace nejprve kontroluje jednotlivé řádky a následně celý text na vzor `123-4567 P20`. V číselných částech kódu opravuje běžné záměny OCR znaků (`O/Q/D` → `0`, `I/L/|/!` → `1`, `Z` → `2`, `S` → `5`, `G` → `6`, `B` → `8`). Opravy se aplikují pouze uvnitř očekávaných číselných pozic, nikoli na celý rozpoznaný text. Výsledek zůstává před vyhledáním editovatelný.
 
 Poznámka: rozpoznávání je nutné ověřit na konkrétním telefonu a skutečných štítcích/dílech; odlesky, rozmazání a velmi malé značení mohou stále vyžadovat ruční opravu.
+
+
+## Čtení textu z fotografie
+
+Kromě skenování fotoaparátem lze tlačítkem **Vybrat fotografii z galerie** načíst existující snímek. OCR používá Google ML Kit přímo v zařízení. Režimy Barevně, Černobíle a Automaticky platí pro fotoaparát i vybranou fotografii; aplikace respektuje orientaci fotografie podle EXIF. Rozpoznaný text lze před vyhledáním v CSV ručně upravit.

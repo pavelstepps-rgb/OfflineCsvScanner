@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -61,6 +64,66 @@ private fun ScannerApp() {
     // Mutable CSV row contents do not trigger Compose recomposition by themselves.
     // This state is incremented whenever a row status changes so the counters refresh.
     var statsVersion by remember { mutableIntStateOf(0) }
+    var photoText by remember { mutableStateOf("") }
+    var photoProcessing by remember { mutableStateOf(false) }
+    val photoRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+
+    DisposableEffect(photoRecognizer) {
+        onDispose { photoRecognizer.close() }
+    }
+
+    fun finishPhotoOcr(text: String, error: Exception? = null) {
+        photoProcessing = false
+        if (error != null) {
+            message = "Chyba při čtení fotografie: ${error.localizedMessage ?: "neznámá chyba"}"
+            return
+        }
+        val code = extractCode(text)
+        photoText = if (code.isNotBlank()) code else text.trim().replace(Regex("\\s+"), " ")
+        message = if (code.isNotBlank()) "Kód z fotografie rozpoznán. Zkontrolujte jej a stiskněte HLEDAT." else "Text z fotografie načten. Kód případně opravte a stiskněte HLEDAT."
+    }
+
+    fun readGrayPhoto(uri: Uri) {
+        try {
+            val bitmap = loadGrayscalePhoto(context, uri)
+            photoRecognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener { result ->
+                    bitmap.recycle()
+                    finishPhotoOcr(result.text)
+                }
+                .addOnFailureListener { error ->
+                    bitmap.recycle()
+                    finishPhotoOcr("", error)
+                }
+        } catch (e: Exception) {
+            finishPhotoOcr("", e)
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoProcessing = true
+            photoText = ""
+            message = "Načítám fotografii a rozpoznávám text…"
+            if (ocrMode == OcrMode.GRAY) {
+                readGrayPhoto(uri)
+            } else {
+                try {
+                    photoRecognizer.process(InputImage.fromFilePath(context, uri))
+                        .addOnSuccessListener { result ->
+                            val code = extractCode(result.text)
+                            if (ocrMode == OcrMode.AUTO && code.isBlank()) readGrayPhoto(uri)
+                            else finishPhotoOcr(result.text)
+                        }
+                        .addOnFailureListener { error ->
+                            if (ocrMode == OcrMode.AUTO) readGrayPhoto(uri) else finishPhotoOcr("", error)
+                        }
+                } catch (e: Exception) {
+                    if (ocrMode == OcrMode.AUTO) readGrayPhoto(uri) else finishPhotoOcr("", e)
+                }
+            }
+        }
+    }
 
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
@@ -159,6 +222,17 @@ private fun ScannerApp() {
                     Metric("Požadováno", total); Metric("Načteno", found); Metric("Zbývá", total - found)
                 }
             }
+            Text("Režim rozpoznávání", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                OcrMode.entries.forEachIndexed { index, item ->
+                    SegmentedButton(selected = ocrMode == item, onClick = { ocrMode = item }, shape = SegmentedButtonDefaults.itemShape(index, OcrMode.entries.size)) { Text(item.label) }
+                }
+            }
+            Text(when (ocrMode) {
+                OcrMode.COLOR -> "Rozpoznávání původní barevné fotografie."
+                OcrMode.GRAY -> "Rozpoznávání černobílé fotografie se zvýrazněným kontrastem."
+                OcrMode.AUTO -> "Nejprve barevná fotografie; při nenalezení kódu se zkusí černobílá verze."
+            }, style = MaterialTheme.typography.bodySmall)
             if (csv != null) {
                 var expanded by remember { mutableStateOf(false) }
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
@@ -173,7 +247,28 @@ private fun ScannerApp() {
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
                 else permission.launch(Manifest.permission.CAMERA)
             }, enabled = csv != null, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.CameraAlt, null); Text(" Spustit skener") }
-            if (camera) CameraScanner(mode = ocrMode, onModeChange = { ocrMode = it }, onSearch = { match(it) }, onClose = { camera = false })
+            if (camera) CameraScanner(mode = ocrMode, onSearch = { match(it) }, onClose = { camera = false })
+            OutlinedButton(
+                onClick = { photoPicker.launch("image/*") },
+                enabled = csv != null && !photoProcessing,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.PhotoLibrary, null)
+                Text(if (photoProcessing) " NAČÍTÁM FOTOGRAFII…" else " VYBRAT FOTOGRAFII Z GALERIE")
+            }
+            if (photoText.isNotBlank()) {
+                OutlinedTextField(
+                    value = photoText,
+                    onValueChange = { photoText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Text z fotografie – lze ručně opravit") },
+                    minLines = 1,
+                    maxLines = 4
+                )
+                Button(onClick = { match(photoText.trim()); photoText = "" }, enabled = !photoProcessing, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Search, null); Text(" HLEDAT KÓD Z FOTOGRAFIE")
+                }
+            }
             OutlinedButton(onClick = { manualCode = detected; manual = true }, enabled = csv != null, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Edit, null); Text(" Ruční zadání / oprava") }
             if (detected.isNotBlank()) Text("Poslední OCR: $detected")
             Text(message)
@@ -203,18 +298,22 @@ private fun Metric(label: String, value: Int) {
 }
 
 @Composable
-private fun CameraScanner(mode: OcrMode, onModeChange: (OcrMode) -> Unit, onSearch: (String) -> Unit, onClose: () -> Unit) {
+private fun CameraScanner(mode: OcrMode, onSearch: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
     var processing by remember { mutableStateOf(false) }
     var recognizedText by remember { mutableStateOf("") }
     var scanMessage by remember { mutableStateOf("Zaměřte označení dílu a stiskněte SPUSTIT SKENOVÁNÍ.") }
 
     DisposableEffect(Unit) {
         onDispose {
+            boundCamera?.cameraControl?.enableTorch(false)
+            torchEnabled = false
             recognizer.close()
             executor.shutdown()
         }
@@ -302,8 +401,10 @@ private fun CameraScanner(mode: OcrMode, onModeChange: (OcrMode) -> Unit, onSear
                         .build()
                     try {
                         provider.unbindAll()
-                        provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, stillCapture)
+                        val activeCamera = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, stillCapture)
+                        boundCamera = activeCamera
                         imageCapture = stillCapture
+                        torchEnabled = false
                     } catch (e: Exception) {
                         scanMessage = "Kameru se nepodařilo spustit: ${e.localizedMessage}"
                     }
@@ -311,17 +412,23 @@ private fun CameraScanner(mode: OcrMode, onModeChange: (OcrMode) -> Unit, onSear
                 view
             }, modifier = Modifier.fillMaxWidth().height(300.dp))
 
-            Text("Režim rozpoznávání", style = MaterialTheme.typography.titleSmall)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                OcrMode.entries.forEachIndexed { index, item ->
-                    SegmentedButton(selected = mode == item, onClick = { onModeChange(item) }, shape = SegmentedButtonDefaults.itemShape(index, OcrMode.entries.size)) { Text(item.label) }
-                }
+            OutlinedButton(
+                onClick = {
+                    val next = !torchEnabled
+                    boundCamera?.cameraControl?.enableTorch(next)
+                    torchEnabled = next
+                    scanMessage = if (next) "Světlo je zapnuté." else "Světlo je vypnuté."
+                },
+                enabled = boundCamera?.cameraInfo?.hasFlashUnit() == true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff, null)
+                Text(if (torchEnabled) " VYPNOUT SVĚTLO" else " ZAPNOUT SVĚTLO")
             }
-            Text(when (mode) {
-                OcrMode.COLOR -> "OCR z původního barevného snímku."
-                OcrMode.GRAY -> "OCR z černobílé verze se zvýrazněným kontrastem."
-                OcrMode.AUTO -> "Nejprve barevný snímek; při nenalezení kódu se zkusí černobílá verze."
-            }, style = MaterialTheme.typography.bodySmall)
+            if (boundCamera?.cameraInfo?.hasFlashUnit() == false) {
+                Text("Toto zařízení nemá přisvětlovací LED blesk.", style = MaterialTheme.typography.bodySmall)
+            }
+
             Text("Kamera běží. OCR je vypnuté, dokud nestisknete tlačítko.", style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { captureAndRead() },
@@ -372,6 +479,53 @@ private fun ImageProxy.toGrayscaleBitmap(rotationDegrees: Int): Bitmap {
     if (rotationDegrees % 360 == 0) return source
     val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
     return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also { if (it !== source) source.recycle() }
+}
+
+/** Decode a gallery image, respect EXIF orientation, and create a contrast-enhanced grayscale copy. */
+private fun loadGrayscalePhoto(context: android.content.Context, uri: Uri): Bitmap {
+    val source = context.contentResolver.openInputStream(uri).use { stream ->
+        requireNotNull(stream) { "Fotografii se nepodařilo otevřít." }
+        BitmapFactory.decodeStream(stream)
+    } ?: error("Soubor fotografie není platný obrázek.")
+
+    val orientation = try {
+        context.contentResolver.openInputStream(uri).use { stream ->
+            if (stream != null) ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            else ExifInterface.ORIENTATION_NORMAL
+        }
+    } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+
+    val matrix = Matrix().apply {
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(270f); postScale(-1f, 1f) }
+        }
+    }
+    val oriented = if (orientation == ExifInterface.ORIENTATION_NORMAL || orientation == ExifInterface.ORIENTATION_UNDEFINED) source
+        else Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also { if (it !== source) source.recycle() }
+
+    val width = oriented.width
+    val height = oriented.height
+    val pixels = IntArray(width * height)
+    oriented.getPixels(pixels, 0, width, 0, 0, width, height)
+    for (i in pixels.indices) {
+        val c = pixels[i]
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        val luminance = (0.299f * r + 0.587f * g + 0.114f * b).toInt()
+        val enhanced = (((luminance - 128) * 1.28f) + 128f).toInt().coerceIn(0, 255)
+        pixels[i] = (0xFF shl 24) or (enhanced shl 16) or (enhanced shl 8) or enhanced
+    }
+    val gray = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    gray.setPixels(pixels, 0, width, 0, 0, width, height)
+    if (oriented !== source || oriented === source) oriented.recycle()
+    return gray
 }
 
 /**
