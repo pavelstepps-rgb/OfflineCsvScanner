@@ -1,0 +1,57 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#E8EEF5">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Nastavení SMB připojení" android:textSize="25sp"
+            android:textStyle="bold" android:textColor="#10243A" android:paddingBottom="18dp"/>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Server">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/serverEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="ctibor"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:hint="SMB share">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/shareEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="DATA"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:hint="Podsložka">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/pathEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="PLAZMA/AKTUALNI"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:hint="Doména (volitelné)">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/domainEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:hint="Uživatelské jméno">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/userEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:hint="Heslo"
+            app:endIconMode="password_toggle">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/passwordEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:inputType="textPassword"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/saveButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="20dp"
+            android:text="Uložit nastavení"/>
+    </LinearLayout>
+</ScrollView>

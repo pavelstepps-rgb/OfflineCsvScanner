@@ -1,0 +1,59 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:background="#071A2D">
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.36"
+        android:orientation="vertical" android:padding="18dp" android:background="#E8EEF5">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="DXF • Dílenský prohlížeč" android:textColor="#10243A"
+            android:textStyle="bold" android:textSize="23sp" android:paddingBottom="20dp"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Vyhledat výkres" android:textColor="#101820"
+            android:textStyle="bold" android:textSize="22sp" android:paddingBottom="12dp"/>
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            app:boxBackgroundMode="outline" app:hintEnabled="false">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/queryEdit" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:hint="@string/search_hint"
+                android:singleLine="true" android:inputType="text"/>
+        </com.google.android.material.textfield.TextInputLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/searchButton" android:layout_width="match_parent"
+            android:layout_height="56dp" android:layout_marginTop="12dp"
+            android:text="@string/search" android:textStyle="bold"
+            app:icon="@android:drawable/ic_menu_search"/>
+        <TextView android:id="@+id/resultsTitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Nalezené soubory"
+            android:textStyle="bold" android:textSize="19sp" android:textColor="#101820"
+            android:paddingTop="22dp" android:paddingBottom="8dp"/>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/resultsList" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1"
+            android:clipToPadding="false" android:paddingBottom="8dp"/>
+        <TextView android:id="@+id/statusText" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Připraveno"
+            android:textColor="#30465C" android:padding="8dp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/historyButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Historie"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/settingsButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/settings"
+            style="@style/Widget.Material3.Button.OutlinedButton"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="0.64" android:orientation="vertical"
+        android:gravity="center" android:padding="24dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="DXF FINDER" android:textColor="#FFFFFF" android:textSize="34sp"
+            android:textStyle="bold"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Vyhledejte díl v síťovém úložišti a otevřete výkres"
+            android:textColor="#B8CADB" android:textSize="17sp" android:layout_marginTop="12dp"/>
+        <TextView android:id="@+id/pathText" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="\\\\ctibor\\DATA\\PLAZMA\\AKTUALNI"
+            android:textColor="#16D7D2" android:textSize="15sp" android:layout_marginTop="28dp"/>
+    </LinearLayout>
+</LinearLayout>

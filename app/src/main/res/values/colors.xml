@@ -1,0 +1,8 @@
+<resources>
+    <color name="navy">#071A2D</color>
+    <color name="navy_light">#102D49</color>
+    <color name="panel">#E8EEF5</color>
+    <color name="cyan">#16D7D2</color>
+    <color name="orange">#FF9400</color>
+    <color name="white">#FFFFFF</color>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.DXFFinder" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#0866C6</item>
+        <item name="colorSecondary">#16D7D2</item>
+        <item name="android:statusBarColor">#071A2D</item>
+        <item name="android:navigationBarColor">#071A2D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>
