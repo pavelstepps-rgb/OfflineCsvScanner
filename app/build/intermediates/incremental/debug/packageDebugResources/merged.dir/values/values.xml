@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cyan">#16D7D2</color>
+    <color name="navy">#071A2D</color>
+    <color name="navy_light">#102D49</color>
+    <color name="orange">#FF9400</color>
+    <color name="panel">#E8EEF5</color>
+    <color name="white">#FFFFFF</color>
+    <string name="app_name">DXF Finder</string>
+    <string name="search">HLEDAT</string>
+    <string name="search_hint">Zadejte číslo dílu nebo část názvu</string>
+    <string name="settings">Nastavení připojení</string>
+    <style name="Theme.DXFFinder" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#0866C6</item>
+        <item name="colorSecondary">#16D7D2</item>
+        <item name="android:statusBarColor">#071A2D</item>
+        <item name="android:navigationBarColor">#071A2D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

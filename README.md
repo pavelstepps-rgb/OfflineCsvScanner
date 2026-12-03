@@ -35,3 +35,16 @@ Projekt používá Kabeja jako parserovou závislost. Pro vykreslovací model je
 
 ## Zabezpečení a provoz
 SMB přihlašovací údaje jsou uloženy šifrovaně v úložišti aplikace. Pro produkční firemní nasazení doporučujeme ověřit kompatibilitu autentizace a SMB politik konkrétního serveru/NAS. Nepovolujte SMB1 na serveru jen kvůli aplikaci.
+
+
+## Nastavení SMB připojení
+
+V aplikaci otevřete **Nastavení** a zadejte celou cestu, například:
+
+- `\\ctibor\DATA\PLAZMA\AKTUALNI`
+- `smb://ctibor/DATA/PLAZMA/AKTUALNI`
+
+Doplňte doménu (pokud ji firma používá), uživatelské jméno a heslo. Tlačítko
+**Otestovat připojení** ověří existenci složky i oprávnění k výpisu jejího obsahu.
+Heslo se ukládá pomocí `EncryptedSharedPreferences`. Tablet musí být ve firemní
+síti nebo připojen přes VPN. Používá se SMB2/SMB3.

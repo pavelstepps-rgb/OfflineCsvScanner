@@ -24,6 +24,15 @@ class SMBRepository(private val settingsStore: SettingsStore) {
         else base.withCredentials(NtlmPasswordAuthenticator(s.domain, s.username, s.password))
     }
 
+    suspend fun testConnection(): String = withContext(Dispatchers.IO) {
+        val settings = settingsStore.read()
+        val root = SmbFile(settings.rootUrl(), context())
+        if (!root.exists()) throw IllegalStateException("Složka neexistuje nebo není dostupná: ${settings.displayPath()}")
+        if (!root.isDirectory) throw IllegalStateException("Zadaná cesta není složka: ${settings.displayPath()}")
+        root.listFiles() // Ověří také oprávnění k výpisu složky.
+        "Připojení SMB je funkční. Složka: ${settings.displayPath()}"
+    }
+
     suspend fun searchDxf(query: String): List<DxfFile> = withContext(Dispatchers.IO) {
         require(query.isNotBlank()) { "Zadejte část názvu souboru." }
         val root = SmbFile(settingsStore.read().rootUrl(), context())

@@ -1,0 +1,36 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#071A2D">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="58dp"
+        android:gravity="center_vertical" android:paddingHorizontal="16dp"
+        android:background="#0B2540">
+        <TextView android:id="@+id/viewerFileName" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="Výkres" android:textColor="#FFFFFF"
+            android:textStyle="bold" android:textSize="20sp"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/fitButton" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Přizpůsobit"/>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/measureButton" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Měřit"
+            android:layout_marginStart="8dp"/>
+    </LinearLayout>
+    <cz.dxffinder.ui.DxfCanvasView
+        android:id="@+id/dxfCanvas" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="14dp"
+        android:paddingVertical="8dp" android:background="#102D49">
+        <TextView android:id="@+id/measurementText" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="Vyberte dva body pro měření"
+            android:textColor="#FFFFFF" android:textSize="17sp" android:padding="5dp"/>
+        <TextView android:id="@+id/drawingInfo" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#C7D7E6"
+            android:textSize="12sp" android:maxLines="3"/>
+        <TextView android:id="@+id/fullPath" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#91A9BF"
+            android:textSize="10sp" android:maxLines="2"/>
+    </LinearLayout>
+</LinearLayout>
